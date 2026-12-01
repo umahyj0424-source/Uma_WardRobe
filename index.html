@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#163f32"><title>UMA WARDROBE · 의상 아틀리에</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./css/style.css">
+<script defer src="./js/database.js"></script><script defer src="./js/design.js"></script><script defer src="./js/export.js"></script><script defer src="./js/app.js"></script>
+</head>
+<body>
+<header class="mast"><div class="shell mast-inner">
+<a class="brand" href="./" aria-label="UMA WARDROBE 처음으로"><span class="crest" data-icon="hanger"></span><span>UMA WARDROBE</span><small>v0.2</small></a>
+<nav aria-label="화면"><button data-act="view" data-id="edit" id="editTab">랭킹 편집</button><button data-act="view" data-id="result" id="resultTab">결과 카드</button></nav>
+<div class="mast-actions"><span id="saveStatus" role="status"></span><button class="primary" data-act="export"><i data-icon="download"></i>PNG 저장</button></div>
+</div></header>
+<main class="shell">
+<section class="hero"><div class="hero-copy"><div class="hero-rule"></div><h1>Wardrobe <em>Atelier</em></h1><p>좋아하는 의상 컨셉을 정하고, 나만의 베스트 룩을 골라보세요.</p></div>
+<canvas id="atelier" aria-hidden="true"></canvas></section>
+<div id="boot" role="status">의상 목록을 불러오는 중입니다.</div>
+<div id="editor" hidden>
+<div class="toolbar"><h2><span class="mini-icon" data-icon="book"></span>랭킹 편집</h2><div class="toolbar-controls"><label for="preset">프리셋</label><select id="preset" aria-label="프리셋"><option value="standard">스탠다드</option><option value="light">라이트</option><option value="complete">컴플리트</option><option value="custom">커스텀</option></select><button class="icon-btn" data-act="reset" aria-label="전체 초기화" title="전체 초기화"><i data-icon="reset"></i></button></div></div>
+<div class="workspace">
+<aside class="rail panel"><div class="rail-title"><h3>컨셉 순위</h3><span class="count" id="groupCount"></span><button class="mobile-only small" data-act="rail" id="railButton" aria-expanded="false">목록 열기</button></div><div class="rail-progress"><div><span>전체 선택</span><strong id="progress"></strong></div><progress id="progressBar" value="0" max="42" aria-label="전체 선택 진행률"></progress></div>
+<div id="railBody"><div id="groupList" aria-label="컨셉 순위 목록"></div><button class="add-concept" data-act="add"><i data-icon="plus"></i>컨셉 추가</button></div></aside>
+<section class="desk" id="desk">
+<div class="panel selection"><div class="section-top"><div><div id="rankKicker" class="kicker"></div><h2 id="groupName"></h2></div><button class="soft" data-act="settings"><i data-icon="sliders"></i>컨셉 설정</button></div>
+<div class="slots" id="slots"></div>
+<div class="stepbar"><button data-act="prev"><i data-icon="left"></i>이전 컨셉</button><span id="stepNumber"></span><button data-act="next">다음 컨셉<i data-icon="right"></i></button></div></div>
+<section class="panel collection"><div class="collection-head"><div class="heading-inline"><i data-icon="hanger"></i><h3>의상 컬렉션</h3><span class="count" id="candidateCount"></span></div>
+<button class="info-link" data-act="review"><i data-icon="info"></i>매핑 검수</button></div>
+<div class="filters"><label class="search"><i data-icon="search"></i><input type="search" id="search" placeholder="캐릭터명 · 카드명 · ID 검색" aria-label="캐릭터명, 카드명, ID 검색"></label>
+<select id="scope" aria-label="의상 테마 필터"></select><select id="certainty" aria-label="테마 매핑 상태"><option value="all">검수 상태 전체</option><option value="verified">확정 · 사복</option><option value="review">미확정만</option></select></div>
+<div class="gallery" id="gallery"></div><div class="pager" id="pages"></div></section>
+</section></div></div>
+<section id="results" hidden><div class="toolbar"><h2><i data-icon="book"></i>결과 카드</h2><button class="soft" data-act="view" data-id="edit"><i data-icon="left"></i>편집으로</button></div>
+<div class="panel result-tools"><label>결과 제목<input id="resultTitle" type="text" maxlength="48" placeholder="나의 의상 컬렉션"></label><label>카드 배치<select id="columns"><option value="1">1열</option><option value="2">2열</option><option value="3">3열</option></select></label><label class="checkbox"><input type="checkbox" id="hideIncomplete">미완성 컨셉 제외</label></div>
+<div class="result-paper"><div class="result-mast"><small>UMA WARDROBE</small><h2 id="previewTitle"></h2><p id="resultCount"></p></div><div id="resultGrid"></div><p class="fan">우마무스메 프리티 더비 비공식 팬 프로젝트</p></div></section>
+</main>
+<footer class="shell"><span>UMA WARDROBE <b>✦</b></span><span>우마무스메 프리티 더비 비공식 팬 프로젝트</span></footer>
+<dialog id="modal"><div class="dialog-inner"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-btn" data-act="close" aria-label="닫기"><i data-icon="x"></i></button></div><div id="dialogBody"></div></div></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+</body></html>
