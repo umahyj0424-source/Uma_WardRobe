@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const {icon,escape:e}=Atelier;
-  const {standard,matches,searchKey}=WardrobeDB;
+  const {standard,matches,searchKey,themeFor}=WardrobeDB;
   const key='uma-wardrobe:v0.2:'+location.pathname.replace(/\/index\.html$/,'/');
   const pageSize=20;
   let db,legacyLabels,state,page=1,scope='',certainty='all',query='',view='edit',busy=false,canSave=true,timer;
@@ -22,7 +22,31 @@
   }
   function fresh() {
     const groups=presetGroups('standard');
-    return {v:2,preset:'standard',groups,active:groups[0].id,title:'나의 의상 컬렉션',columns:2,hideIncomplete:false};
+    return {v:2,themeRevision:2,preset:'standard',groups,active:groups[0].id,title:'나의 의상 컬렉션',columns:2,hideIncomplete:false};
+  }
+  function migrateThemes(saved) {
+    // Keep every ranked group. Multiple old scopes can point to one new wardrobe theme.
+    const owners = new Map();
+    const nextTheme = g => themeFor(g.id.slice('theme:'.length));
+    const builtins = saved.groups.filter(g => g.id.startsWith('theme:'));
+    for (const g of builtins) {
+      const theme = nextTheme(g);
+      if (!owners.has(theme) || g.id === 'theme:' + theme) owners.set(theme, g);
+    }
+    const current = saved.groups.find(g => g.id === saved.active);
+    for (const g of saved.groups) {
+      g.scope = themeFor(g.scope);
+      if (g.id === 'legacy-theme:축제' && g.name === '준대제 (축제)') g.name = '축제 (기존 축제)';
+      if (!g.id.startsWith('theme:')) continue;
+      const previous = g.id;
+      const name = previous.slice('theme:'.length);
+      const theme = nextTheme(g);
+      const primary = owners.get(theme) === g;
+      g.id = primary ? 'theme:' + theme : 'legacy-theme:' + name;
+      if (g.name === name) g.name = primary ? theme : theme + ' (' + name + ')';
+    }
+    if (current) saved.active = current.id;
+    if (builtins.length > owners.size && saved.preset === 'complete') saved.preset = 'custom';
   }
   function restore(){
     state=fresh();
@@ -42,6 +66,10 @@
       state={...state,groups,active:groups.some(g=>g.id===s.active)?s.active:groups[0].id,
         preset:['standard','light','complete','custom'].includes(s.preset)?s.preset:'custom',title:String(s.title??'').slice(0,48),
         columns:[1,2,3].includes(Number(s.columns))?Number(s.columns):2,hideIncomplete:s.hideIncomplete===true};
+      if ((s.themeRevision || 0) < 2) {
+        migrateThemes(state);
+        persist();
+      }
     } catch(err){if(err.name==='SecurityError'){canSave=false;}else toast('저장 내용을 복원할 수 없어 기본 프리셋을 열었습니다.');}
   }
   function saved(){
@@ -73,15 +101,16 @@
       btn('group-up',g.id,g.name+' 컨셉 위로','up',!i)+btn('group-down',g.id,g.name+' 컨셉 아래로','down',i===state.groups.length-1)+'</div></div>').join('');
     $('preset').value=state.preset;
   }
-  function photo(item,lazy=false){
+  function photo(item,lazy=false,anonymous=false){
     const placeholder='<span class="placeholder">'+icon('hanger')+'<small>이미지 없음</small></span>';
-    return '<div class="photo">'+placeholder+(item.paths.length?'<img class="loading" alt="'+e(item.name+' '+item.theme)+'" '+(lazy?'loading="lazy" ':'')+'decoding="async" data-image-id="'+e(item.id)+'" data-at="0" src="'+e(source(item.paths[0]))+'">':'')+'</div>';
+    return '<div class="photo">'+placeholder+(item.paths.length?'<img class="loading" alt="'+e(anonymous?'비교할 의상':item.name+' '+item.theme)+'" '+(lazy?'loading="lazy" ':'')+'decoding="async" data-image-id="'+e(item.id)+'" data-at="0" src="'+e(source(item.paths[0]))+'">':'')+'</div>';
   }
   document.addEventListener('load',ev=>{const img=ev.target;if(img.tagName==='IMG' && img.dataset.imageId){img.className='loaded';img.parentElement?.classList.add('has-img');}},true);
   document.addEventListener('error',ev=>{
     const img=ev.target;if(img.tagName!=='IMG' || !img.dataset.imageId || !db)return;
     const item=lookup(img.dataset.imageId),at=Number(img.dataset.at)+1;
-    if(at<item.paths.length){img.dataset.at=at;img.src=source(item.paths[at]);}else img.remove();
+    img.parentElement?.classList.remove('has-img');
+    if(at<item.paths.length){img.className='loading';img.dataset.at=at;img.src=source(item.paths[at]);}else img.remove();
   },true);
   function renderSlots(){
     const g=active(),index=state.groups.indexOf(g);
@@ -125,7 +154,12 @@
   function setView(next){
     view=next;$('editor').hidden=next!=='edit';$('results').hidden=next!=='result';
     $('editTab').setAttribute('aria-current',next==='edit'?'page':'false');$('resultTab').setAttribute('aria-current',next==='result'?'page':'false');
+    const ranking=next==='edit'||next==='result';
+    $('rankingSub').hidden=!ranking;document.querySelector('.mast-actions').hidden=!ranking;document.querySelector('.hero').hidden=!ranking;
+    $('cupView').hidden=next!=='cup';$('reportView').hidden=next!=='report';
+    for(const [id,on] of [['rankingTab',ranking],['cupTab',next==='cup'],['reportTab',next==='report']]) $(id).setAttribute('aria-current',on?'page':'false');
     if(next==='result')renderResults();
+    WardrobeCup.show(next);
   }
   function changePreset(value){
     if(value==='custom'){state.preset='custom';persist();draw();openSettings(true);return;}
@@ -152,7 +186,7 @@
   }
   function showReview(){
     const tally=s=>db.items.filter(x=>x.status===s).length;
-    modal('의상 매핑 검수','<div class="stats"><span>테마 확정 '+tally('mapped')+'</span><span>잠정 '+tally('provisional')+'</span><span>미확정 '+tally('unresolved')+'</span><span>사복 '+tally('casual')+'</span></div><p>승부복은 캐릭터 ID와 실제 의상 ID를 함께 조회합니다. ‘잠정’은 원본 후보에 포함되며 캐릭터별 의상 순서와 카드 순서가 일치한 경우입니다. 출시일이 있는 카드는 날짜 순서도 대조합니다.</p><p>검수표에서 실제 카드 ID, 의상 ID, 가능한 원본 인덱스, 대표 이미지 경로를 확인할 수 있습니다.</p><label class="form-label">미확정 카드 대조<input type="search" id="reviewQuery" placeholder="캐릭터명 또는 카드·의상 ID"></label><div id="reviewRows" aria-live="polite"></div><a class="review-file" href="./data/mapping-review.csv" download>v0.2 매핑 검수표 다운로드 (CSV)</a><div class="dialog-actions"><button class="soft" data-act="only-review">미확정 의상 보기</button></div>');
+    modal('의상 매핑 검수','<div class="stats"><span>테마 확정 '+tally('mapped')+'</span><span>잠정 '+tally('provisional')+'</span><span>미확정 '+tally('unresolved')+'</span><span>사복 '+tally('casual')+'</span></div><p>승부복은 캐릭터 ID와 실제 의상 ID를 함께 조회합니다. ‘잠정’은 원본 후보에 포함되며 캐릭터별 의상 순서와 카드 순서가 일치한 경우입니다. 출시일이 있는 카드는 날짜 순서도 대조합니다.</p><p>검수표에서 실제 카드 ID, 의상 ID, 가능한 원본 인덱스, 대표 이미지 경로를 확인할 수 있습니다.</p><label class="form-label">미확정 카드 대조<input type="search" id="reviewQuery" placeholder="캐릭터명 또는 카드·의상 ID"></label><div id="reviewRows" aria-live="polite"></div><a class="review-file" href="./data/mapping-review.csv" download>v0.3 매핑 검수표 다운로드 (CSV)</a><div class="dialog-actions"><button class="soft" data-act="only-review">미확정 의상 보기</button></div>');
     $('reviewQuery').oninput=ev=>{
       const q=searchKey(ev.target.value);
       if(!q){$('reviewRows').textContent='';return;}
@@ -169,14 +203,15 @@
     modal('PNG 결과 저장','<p>「'+e(fullTitle())+'」 · '+state.columns+'열 · 컨셉 '+groups.length+'개</p>'+
       (local?'<p class="status-note">파일을 직접 열었다면 이미지 폴더를 선택해 PNG에 원본을 담을 수 있습니다. 로컬 서버와 GitHub Pages에서는 자동으로 읽습니다.</p><label class="form-label">원본 images 폴더 (선택)<input type="file" id="folderInput" webkitdirectory multiple></label><p id="folderStatus" class="status-note">'+(folderImages.size?folderImages.size+'개 파일 연결됨':'')+'</p>':'')+
       '<div class="dialog-actions"><button class="primary" data-act="make-png">'+icon('download')+'PNG 만들기</button></div>');
-    if(local)$('folderInput').onchange=ev=>{
-      const known=new Set(db.items.flatMap(x=>x.paths)),newPaths=new Map();
-      for(const file of ev.target.files){
-        const parts=file.webkitRelativePath.split('/'),candidate='images/'+parts.slice(-3).join('/');
-        if(known.has(candidate) && !newPaths.has(candidate))newPaths.set(candidate,URL.createObjectURL(file));
-      }
-      folderImages.forEach(URL.revokeObjectURL);folderImages=newPaths;$('folderStatus').textContent=folderImages.size+'개 이미지 경로가 목록과 일치합니다.';draw();
-    };
+    if(local)$('folderInput').onchange=ev=>{$('folderStatus').textContent=linkFolder(ev.target.files)+'개 이미지 경로가 목록과 일치합니다.';draw();};
+  }
+  function linkFolder(files){
+    const known=new Set(db.items.flatMap(x=>x.paths)),newPaths=new Map();
+    for(const file of files){
+      const parts=file.webkitRelativePath.split('/'),candidate='images/'+parts.slice(-3).join('/');
+      if(known.has(candidate) && !newPaths.has(candidate))newPaths.set(candidate,URL.createObjectURL(file));
+    }
+    folderImages.forEach(URL.revokeObjectURL);folderImages=newPaths;return newPaths.size;
   }
   async function makePng(){
     if(busy)return;busy=true;discardDownloads();modal('PNG 생성 중','<p id="exportStat">이미지를 불러오는 중입니다.</p>');$('modal').querySelector('[data-act=close]').disabled=true;
@@ -247,7 +282,7 @@
       }else{
         const r=await fetch('./data/catalog.json');if(!r.ok)throw new Error('catalog.json 응답 '+r.status);data=await r.json();
       }
-      db=WardrobeDB.build(data);legacyLabels=new Map(data.costumes.map(x=>[String(x.costume_index),x.costume_label]));restore();homeScope();draw();saved();setView('edit');$('boot').hidden=true;
+      db=WardrobeDB.build(data);legacyLabels=new Map(data.costumes.map(x=>[String(x.costume_index),x.costume_label]));restore();homeScope();draw();saved();WardrobeCup.init({db,lookup,photo,source,setView,toast,linkFolder});setView('edit');$('boot').hidden=true;
     }catch(err){$('boot').textContent='의상 목록을 열 수 없습니다. data 폴더의 메타데이터를 확인하고 새로고침하세요. ('+err.message+')';}
   }
   init();

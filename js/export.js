@@ -98,5 +98,5 @@ window.WardrobePNG = (() => {
     }
     return {files,missing:ids.filter(id=>!pictures.get(id))};
   }
-  return {render};
+  return {render,loadImage,fitted};
 })();

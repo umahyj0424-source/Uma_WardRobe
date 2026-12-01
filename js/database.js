@@ -1,6 +1,15 @@
 'use strict';
 globalThis.WardrobeDB = (() => {
-  const standard = ['일반 승부복','사복','핼러윈','여름','웨딩','크리스마스','새해','무도회','밸런타인','축제','애니 콜라보','치어리더','서머 워크','가을'];
+  const standard = ['일반 승부복','사복','핼러윈','여름','웨딩','크리스마스','새해','무도회','밸런타인','축제','애니 콜라보','봄 감사제','서머 워크','가을'];
+  const oldThemes = new Map([
+    ['치어리더','봄 감사제'], ['운동회','봄 감사제'], ['전투 복장','봄 감사제'], ['퍼레이드','봄 감사제'],
+    ['준대제','축제'], ['캠핑','서머 워크'], ['총대장','메인 스토리'], ['BLAZE','메인 스토리'],
+    ['동화','메인 스토리'], ['5.5주년','탐험']
+  ]);
+  function themeFor(name, cardId) {
+    if (name === '서머 워크' && ['103703','109902'].includes(String(cardId))) return '여름';
+    return oldThemes.get(name) || name;
+  }
   const label = name => name === '일반' ? '일반 승부복' : name;
   const string = value => String(value ?? '').trim();
   function group(rows, key) {
@@ -30,6 +39,8 @@ globalThis.WardrobeDB = (() => {
     }).sort((a,b) => Number(b.variant === 'stand') - Number(a.variant === 'stand') || string(a.local_path).localeCompare(string(b.local_path)));
     const race = group(images.filter(x => x.asset_type === 'race'), x => string(x.character_id)+'/'+string(x.game_dress_id));
     const casual = group(images.filter(x => x.asset_type === 'casual' && string(x.target_indices).split('|').includes(string(x.character_id)+'-casual')), x => string(x.character_id));
+    // Optional curated annotations for future catalogs, keyed by the permanent outfit ID.
+    const tags = data.style_tags || {};
     const items = [];
     for (const person of playable) {
       const cid = string(person.character_id), name = person.character_name_ko;
@@ -42,6 +53,7 @@ globalThis.WardrobeDB = (() => {
         dated.every((date,i) => !i || date >= dated[i-1]);
       function add(id, kind, theme, status, assetList, fields) {
         const item = {id, cid, name, kind, theme, status, paths:[...new Set(assetList.map(x => x.local_path))], ...fields};
+        if (Array.isArray(tags[id])) item.styleTags = [...new Set(tags[id].filter(x => typeof x === 'string' && x.trim()))];
         item.search = searchKey([name,person.character_name_en,person.character_name_ja,item.card,item.dress,item.en,item.ja,cid,theme].join(' '));
         items.push(item);
       }
@@ -52,7 +64,7 @@ globalThis.WardrobeDB = (() => {
         const mapped = legacy.find(x => x.game_id_status === 'mapped' && string(x.card_id) === id && string(x.game_dress_id) === dress);
         const guess = orderConsistent && legacy[i]?.game_id_status !== 'mapped' && possible.has(string(legacy[i]?.costume_index)) ? legacy[i] : null;
         const assoc = mapped || guess;
-        add('card:'+id,'race',assoc ? label(assoc.costume_label) : '테마 미확정',mapped ? 'mapped' : guess ? 'provisional' : 'unresolved',
+        add('card:'+id,'race',assoc ? label(themeFor(assoc.costume_label, id)) : '테마 미확정',mapped ? 'mapped' : guess ? 'provisional' : 'unresolved',
           dress ? race.get(cid+'/'+dress) || [] : [], {
             card:id, dress, en:string(card.card_name_en), ja:string(card.card_name_ja), date:string(card.release_date_jp),
             index:string(assoc?.costume_index), category:string(assoc?.category), candidates:[...possible],
@@ -67,10 +79,11 @@ globalThis.WardrobeDB = (() => {
     const themes = [...new Set(items.map(x => x.theme))];
     return {items, byId, themes:[...standard.filter(t => themes.includes(t)), ...themes.filter(t => !standard.includes(t)).sort((a,b) => a.localeCompare(b,'ko'))]};
   }
+  const isAlt = x => x.kind === 'race' && Boolean(x.card) && x.card !== x.cid + '01';
   function matches(x, scope) {
     if (scope === '*') return true;
-    if (scope === '@alt') return x.category === 'race_alt';
+    if (scope === '@alt') return isAlt(x);
     return x.theme === scope;
   }
-  return {build, standard, matches, searchKey};
+  return {build, standard, matches, isAlt, searchKey, themeFor};
 })();
