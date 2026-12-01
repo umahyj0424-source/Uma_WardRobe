@@ -22,6 +22,12 @@ globalThis.WardrobeDB = (() => {
     return result;
   }
   const searchKey = value => string(value).normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
+  const searchAliases = new Map([
+    ['1090', '비르시나'],
+    ['1025', '맨해튼 카페'],
+    ['1004', '마르젠스키'],
+    ['1081', '에스포와르 시티 에스푸와르 시티']
+  ]);
   function build(data) {
     for (const key of ['characters','costumes','game_cards','image_assets','mapping_candidates']) {
       if (!Array.isArray(data[key])) throw new Error('목록에 필요한 배열이 없습니다 (' + key + ').');
@@ -54,7 +60,7 @@ globalThis.WardrobeDB = (() => {
       function add(id, kind, theme, status, assetList, fields) {
         const item = {id, cid, name, kind, theme, status, paths:[...new Set(assetList.map(x => x.local_path))], ...fields};
         if (Array.isArray(tags[id])) item.styleTags = [...new Set(tags[id].filter(x => typeof x === 'string' && x.trim()))];
-        item.search = searchKey([name,person.character_name_en,person.character_name_ja,item.card,item.dress,item.en,item.ja,cid,theme].join(' '));
+        item.search = searchKey([name,person.character_name_en,person.character_name_ja,item.card,item.dress,item.en,item.ja,cid,theme,searchAliases.get(cid)].join(' '));
         items.push(item);
       }
       actual.forEach((card,i) => {
